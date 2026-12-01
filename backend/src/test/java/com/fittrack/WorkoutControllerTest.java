@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fittrack.dto.SignupRequest;
 import com.fittrack.dto.WorkoutRequest;
 import com.fittrack.repository.ProfileRepository;
+import com.fittrack.repository.ProgressLogRepository;
 import com.fittrack.repository.UserRepository;
 import com.fittrack.repository.WorkoutRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,6 +51,9 @@ class WorkoutControllerTest {
     private ProfileRepository profileRepository;
 
     @Autowired
+    private ProgressLogRepository progressLogRepository;
+
+    @Autowired
     private WorkoutRepository workoutRepository;
 
     private String user1Token;
@@ -62,6 +66,7 @@ class WorkoutControllerTest {
      */
     @BeforeEach
     void setUp() throws Exception {
+        progressLogRepository.deleteAll();
         workoutRepository.deleteAll();
         profileRepository.deleteAll();
         userRepository.deleteAll();

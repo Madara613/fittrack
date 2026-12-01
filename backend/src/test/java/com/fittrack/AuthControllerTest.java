@@ -48,11 +48,15 @@ class AuthControllerTest {
     @Autowired
     private ProfileRepository profileRepository;
 
+    @Autowired
+    private com.fittrack.repository.ProgressLogRepository progressLogRepository;
+
     /**
      * Cleans up repository state before each test to guarantee complete test isolation.
      */
     @BeforeEach
     void setUp() {
+        progressLogRepository.deleteAll();
         profileRepository.deleteAll();
         userRepository.deleteAll();
     }

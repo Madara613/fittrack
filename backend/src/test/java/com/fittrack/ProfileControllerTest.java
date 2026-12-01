@@ -49,6 +49,9 @@ class ProfileControllerTest {
     @Autowired
     private ProfileRepository profileRepository;
 
+    @Autowired
+    private com.fittrack.repository.ProgressLogRepository progressLogRepository;
+
     private String userToken;
     private Long userId;
 
@@ -57,6 +60,7 @@ class ProfileControllerTest {
      */
     @BeforeEach
     void setUp() throws Exception {
+        progressLogRepository.deleteAll();
         profileRepository.deleteAll();
         userRepository.deleteAll();
 

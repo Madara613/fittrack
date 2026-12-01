@@ -9,23 +9,28 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.MethodParameter;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.lang.reflect.Method;
+import java.sql.SQLException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Unit tests verifying that the {@link GlobalExceptionHandler} translates exceptions
- * into standardized {@link ErrorResponse} DTOs with appropriate HTTP status codes.
+ * into standardized {@link ErrorResponse} DTOs with appropriate HTTP status codes,
+ * without leaking raw SQL, database internals, connection strings, or stack traces.
  */
 class GlobalExceptionHandlerTest {
 
@@ -115,6 +120,95 @@ class GlobalExceptionHandlerTest {
     }
 
     /**
+     * Verifies handling of {@link DataIntegrityViolationException} yields 409 Conflict with sanitized message.
+     */
+    @Test
+    @DisplayName("handleDataIntegrityViolationException should return 409 CONFLICT with safe message")
+    void testHandleDataIntegrityViolationException() {
+        DataIntegrityViolationException ex = new DataIntegrityViolationException("duplicate key value violates unique constraint 'users_email_key'");
+        ResponseEntity<ErrorResponse> response = exceptionHandler.handleDataIntegrityViolationException(ex, request);
+
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        ErrorResponse body = response.getBody();
+        assertNotNull(body);
+        assertEquals(409, body.getStatus());
+        assertEquals("Conflict", body.getError());
+        assertEquals("Data conflict or integrity constraint violation. Please verify your submitted data.", body.getMessage());
+        assertEquals("/api/test", body.getPath());
+        assertFalse(body.getMessage().contains("users_email_key"), "Must not leak internal table or constraint names");
+    }
+
+    /**
+     * Verifies handling of custom {@link DataAccessFailureException} yields 503 Service Unavailable with safe message.
+     */
+    @Test
+    @DisplayName("handleDataAccessFailureException should return 503 SERVICE_UNAVAILABLE with safe message")
+    void testHandleDataAccessFailureException() {
+        DataAccessFailureException ex = new DataAccessFailureException("Internal connection pool exhausted", new RuntimeException("HikariPool-1 - Connection is not available"));
+        ResponseEntity<ErrorResponse> response = exceptionHandler.handleDataAccessFailureException(ex, request);
+
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
+        ErrorResponse body = response.getBody();
+        assertNotNull(body);
+        assertEquals(503, body.getStatus());
+        assertEquals("Service Unavailable", body.getError());
+        assertEquals("Database service is temporarily unavailable. Please try again later.", body.getMessage());
+        assertEquals("/api/test", body.getPath());
+        assertFalse(body.getMessage().contains("HikariPool"), "Must not leak internal pool details");
+    }
+
+    /**
+     * Verifies handling of Spring DataAccessException yields 503 Service Unavailable.
+     */
+    @Test
+    @DisplayName("handleDatabaseAndConnectionException with DataAccessException should return 503")
+    void testHandleDataAccessException() {
+        QueryTimeoutException ex = new QueryTimeoutException("Query timed out after 30 seconds");
+        ResponseEntity<ErrorResponse> response = exceptionHandler.handleDatabaseAndConnectionException(ex, request);
+
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
+        ErrorResponse body = response.getBody();
+        assertNotNull(body);
+        assertEquals(503, body.getStatus());
+        assertEquals("Service Unavailable", body.getError());
+        assertEquals("Database service is temporarily unavailable. Please try again later.", body.getMessage());
+    }
+
+    /**
+     * Verifies handling of connection failures (e.g. CannotCreateTransactionException) yields 503 Service Unavailable.
+     */
+    @Test
+    @DisplayName("handleDatabaseAndConnectionException with CannotCreateTransactionException should return 503")
+    void testHandleCannotCreateTransactionException() {
+        CannotCreateTransactionException ex = new CannotCreateTransactionException("Could not open JDBC Connection for transaction", new SQLException("Connection refused"));
+        ResponseEntity<ErrorResponse> response = exceptionHandler.handleDatabaseAndConnectionException(ex, request);
+
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
+        ErrorResponse body = response.getBody();
+        assertNotNull(body);
+        assertEquals(503, body.getStatus());
+        assertEquals("Service Unavailable", body.getError());
+        assertEquals("Database service is temporarily unavailable. Please try again later.", body.getMessage());
+    }
+
+    /**
+     * Verifies handling of raw SQLException yields 503 Service Unavailable with sanitized message.
+     */
+    @Test
+    @DisplayName("handleDatabaseAndConnectionException with SQLException should return 503 without leaking SQL")
+    void testHandleSQLException() {
+        SQLException ex = new SQLException("SELECT * FROM secret_table WHERE id = 1 - connection closed", "08006");
+        ResponseEntity<ErrorResponse> response = exceptionHandler.handleDatabaseAndConnectionException(ex, request);
+
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
+        ErrorResponse body = response.getBody();
+        assertNotNull(body);
+        assertEquals(503, body.getStatus());
+        assertEquals("Database service is temporarily unavailable. Please try again later.", body.getMessage());
+        assertFalse(body.getMessage().contains("secret_table"), "Must never leak SQL statements or schema names");
+    }
+
+    /**
      * Verifies handling of legacy {@link ResponseStatusException} yields corresponding status.
      */
     @Test
@@ -192,18 +286,19 @@ class GlobalExceptionHandlerTest {
     }
 
     /**
-     * Verifies catch-all handler for unexpected {@link Exception} yields 500 Internal Server Error.
+     * Verifies catch-all handler for unexpected {@link Exception} yields 500 Internal Server Error without leaking internal messages.
      */
     @Test
-    @DisplayName("handleGenericException should return 500 INTERNAL_SERVER_ERROR")
+    @DisplayName("handleGenericException should return 500 INTERNAL_SERVER_ERROR with sanitized message")
     void testHandleGenericException() {
-        RuntimeException ex = new RuntimeException("Unexpected error");
+        RuntimeException ex = new RuntimeException("NullPointerException in proprietary algorithm at line 42");
         ResponseEntity<ErrorResponse> response = exceptionHandler.handleGenericException(ex, request);
 
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
         ErrorResponse body = response.getBody();
         assertNotNull(body);
         assertEquals(500, body.getStatus());
-        assertTrue(body.getMessage().contains("Unexpected error"));
+        assertEquals("An unexpected error occurred. Please try again later.", body.getMessage());
+        assertFalse(body.getMessage().contains("proprietary algorithm"), "Must not leak internal exception details");
     }
 }

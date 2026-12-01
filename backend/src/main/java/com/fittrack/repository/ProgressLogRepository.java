@@ -36,4 +36,12 @@ public interface ProgressLogRepository extends JpaRepository<ProgressLog, Long> 
      * @return sorted list of progress logs
      */
     List<ProgressLog> findByUserOrderByDateDesc(User user);
+
+    /**
+     * Finds all progress logs belonging to a user entity ordered by log date ascending.
+     *
+     * @param user user entity
+     * @return sorted list of progress logs in chronological order
+     */
+    List<ProgressLog> findByUserOrderByDateAsc(User user);
 }
