@@ -1,7 +1,6 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
+import { AuthContext } from './authContextDef'
 import { isTokenValid, decodeJwt } from '../utils/jwt'
-
-const AuthContext = createContext(null)
 
 export const AuthProvider = ({ children }) => {
   // Helper to read valid token from storage
@@ -130,12 +129,4 @@ export const AuthProvider = ({ children }) => {
       {children}
     </AuthContext.Provider>
   )
-}
-
-export const useAuth = () => {
-  const context = useContext(AuthContext)
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider')
-  }
-  return context
 }

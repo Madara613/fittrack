@@ -6,7 +6,8 @@
     --card-dark: #1C1C22;
     --accent-red: #FF4D4D;
     --accent-orange: #FF7A45;
-    --text-muted: #9CA3AF;
+    --text-muted: #A1A1AA;
+    --text-secondary: #D1D5DB;
   }
 
   body {
@@ -20,6 +21,12 @@
   h1, h2, h3, h4, h5, h6 {
     color: #FFFFFF;
     font-weight: 700;
+  }
+
+  /* Accessible focus rings across all interactive elements */
+  *:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px #0B0B0F, 0 0 0 4px #FF4D4D;
   }
 }
 
