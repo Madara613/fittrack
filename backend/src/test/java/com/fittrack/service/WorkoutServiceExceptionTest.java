@@ -11,8 +11,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.QueryTimeoutException;
 
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
-import java.time.LocalDate;
+import java.util.Collections;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -22,8 +23,6 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class WorkoutServiceExceptionTest {
 
-    private WorkoutRepository workoutRepository;
-    private UserRepository userRepository;
     private WorkoutService workoutService;
 
     private boolean findUserThrowsDataAccessException = false;
@@ -40,10 +39,13 @@ class WorkoutServiceExceptionTest {
         findByIdThrowsDataAccessException = false;
         deleteThrowsDataAccessException = false;
 
-        userRepository = (UserRepository) Proxy.newProxyInstance(
+        UserRepository userRepository = (UserRepository) Proxy.newProxyInstance(
                 UserRepository.class.getClassLoader(),
                 new Class<?>[]{UserRepository.class},
                 (proxy, method, args) -> {
+                    if (method.getDeclaringClass() == Object.class) {
+                        return handleObjectMethod(proxy, method, args);
+                    }
                     if ("findByEmail".equals(method.getName())) {
                         if (findUserThrowsDataAccessException) {
                             throw new QueryTimeoutException("Database failure reading user");
@@ -54,10 +56,13 @@ class WorkoutServiceExceptionTest {
                 }
         );
 
-        workoutRepository = (WorkoutRepository) Proxy.newProxyInstance(
+        WorkoutRepository workoutRepository = (WorkoutRepository) Proxy.newProxyInstance(
                 WorkoutRepository.class.getClassLoader(),
                 new Class<?>[]{WorkoutRepository.class},
                 (proxy, method, args) -> {
+                    if (method.getDeclaringClass() == Object.class) {
+                        return handleObjectMethod(proxy, method, args);
+                    }
                     if ("save".equals(method.getName())) {
                         if (saveWorkoutThrowsDataAccessException) {
                             throw new QueryTimeoutException("Database failure saving workout");
@@ -69,7 +74,7 @@ class WorkoutServiceExceptionTest {
                         if (findByUserThrowsDataAccessException) {
                             throw new QueryTimeoutException("Database failure listing workouts");
                         }
-                        return java.util.Collections.emptyList();
+                        return Collections.emptyList();
                     }
                     if ("findById".equals(method.getName())) {
                         if (findByIdThrowsDataAccessException) {
@@ -89,6 +94,15 @@ class WorkoutServiceExceptionTest {
         );
 
         workoutService = new WorkoutService(workoutRepository, userRepository);
+    }
+
+    private static Object handleObjectMethod(Object proxy, Method method, Object[] args) {
+        return switch (method.getName()) {
+            case "toString" -> proxy.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(proxy));
+            case "hashCode" -> System.identityHashCode(proxy);
+            case "equals" -> proxy == args[0];
+            default -> null;
+        };
     }
 
     @Test

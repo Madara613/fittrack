@@ -2,7 +2,6 @@ package com.fittrack.service;
 
 import com.fittrack.dto.LoginRequest;
 import com.fittrack.dto.SignupRequest;
-import com.fittrack.entity.Profile;
 import com.fittrack.entity.User;
 import com.fittrack.exception.BadRequestException;
 import com.fittrack.exception.DataAccessFailureException;
@@ -18,7 +17,9 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.Optional;
 
@@ -30,12 +31,6 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class AuthServiceExceptionTest {
 
-    private UserRepository userRepository;
-    private ProfileRepository profileRepository;
-    private PasswordEncoder passwordEncoder;
-    private JwtService jwtService;
-    private AuthenticationManager authenticationManager;
-    private UserDetailsService userDetailsService;
     private AuthService authService;
 
     // Control flags for proxy behavior
@@ -51,10 +46,13 @@ class AuthServiceExceptionTest {
         saveUserThrowsDataAccessException = false;
         findByEmailThrowsDataAccessException = false;
 
-        userRepository = (UserRepository) Proxy.newProxyInstance(
+        UserRepository userRepository = (UserRepository) Proxy.newProxyInstance(
                 UserRepository.class.getClassLoader(),
                 new Class<?>[]{UserRepository.class},
                 (proxy, method, args) -> {
+                    if (method.getDeclaringClass() == Object.class) {
+                        return handleObjectMethod(proxy, method, args);
+                    }
                     if ("existsByEmail".equals(method.getName())) {
                         if (existsByEmailThrowsDataAccessException) {
                             throw new QueryTimeoutException("Database connection timeout");
@@ -81,10 +79,13 @@ class AuthServiceExceptionTest {
                 }
         );
 
-        profileRepository = (ProfileRepository) Proxy.newProxyInstance(
+        ProfileRepository profileRepository = (ProfileRepository) Proxy.newProxyInstance(
                 ProfileRepository.class.getClassLoader(),
                 new Class<?>[]{ProfileRepository.class},
                 (proxy, method, args) -> {
+                    if (method.getDeclaringClass() == Object.class) {
+                        return handleObjectMethod(proxy, method, args);
+                    }
                     if ("save".equals(method.getName())) {
                         return args[0];
                     }
@@ -92,10 +93,13 @@ class AuthServiceExceptionTest {
                 }
         );
 
-        passwordEncoder = (PasswordEncoder) Proxy.newProxyInstance(
+        PasswordEncoder passwordEncoder = (PasswordEncoder) Proxy.newProxyInstance(
                 PasswordEncoder.class.getClassLoader(),
                 new Class<?>[]{PasswordEncoder.class},
                 (proxy, method, args) -> {
+                    if (method.getDeclaringClass() == Object.class) {
+                        return handleObjectMethod(proxy, method, args);
+                    }
                     if ("encode".equals(method.getName())) {
                         return "encodedPassword";
                     }
@@ -103,16 +107,21 @@ class AuthServiceExceptionTest {
                 }
         );
 
-        jwtService = new JwtService();
-        org.springframework.test.util.ReflectionTestUtils.setField(
+        JwtService jwtService = new JwtService();
+        ReflectionTestUtils.setField(
                 jwtService, "secretKey", "TestSecretKeyForJwtAuthenticationThatNeedsToBeVeryLongIndeed123456");
-        org.springframework.test.util.ReflectionTestUtils.setField(
+        ReflectionTestUtils.setField(
                 jwtService, "jwtExpiration", 86400000L);
 
-        authenticationManager = (AuthenticationManager) Proxy.newProxyInstance(
+        AuthenticationManager authenticationManager = (AuthenticationManager) Proxy.newProxyInstance(
                 AuthenticationManager.class.getClassLoader(),
                 new Class<?>[]{AuthenticationManager.class},
-                (proxy, method, args) -> args[0]
+                (proxy, method, args) -> {
+                    if (method.getDeclaringClass() == Object.class) {
+                        return handleObjectMethod(proxy, method, args);
+                    }
+                    return args[0];
+                }
         );
 
         UserDetails dummyUserDetails = org.springframework.security.core.userdetails.User.builder()
@@ -121,10 +130,15 @@ class AuthServiceExceptionTest {
                 .authorities("ROLE_USER")
                 .build();
 
-        userDetailsService = (UserDetailsService) Proxy.newProxyInstance(
+        UserDetailsService userDetailsService = (UserDetailsService) Proxy.newProxyInstance(
                 UserDetailsService.class.getClassLoader(),
                 new Class<?>[]{UserDetailsService.class},
-                (proxy, method, args) -> dummyUserDetails
+                (proxy, method, args) -> {
+                    if (method.getDeclaringClass() == Object.class) {
+                        return handleObjectMethod(proxy, method, args);
+                    }
+                    return dummyUserDetails;
+                }
         );
 
         authService = new AuthService(
@@ -135,6 +149,15 @@ class AuthServiceExceptionTest {
                 authenticationManager,
                 userDetailsService
         );
+    }
+
+    private static Object handleObjectMethod(Object proxy, Method method, Object[] args) {
+        return switch (method.getName()) {
+            case "toString" -> proxy.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(proxy));
+            case "hashCode" -> System.identityHashCode(proxy);
+            case "equals" -> proxy == args[0];
+            default -> null;
+        };
     }
 
     @Test
