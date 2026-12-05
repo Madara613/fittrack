@@ -270,10 +270,10 @@ During the initial milestone review, key feedback areas were identified and syst
 
 | Team Member | Role | Key Contributions & Responsibilities |
 |---|---|---|
-| [Member 1 Name] | Full-Stack Developer | Backend REST API architecture, Spring Security JWT authentication, database entities & HikariCP pooling, test suite implementation |
-| [Member 2 Name] | Frontend Developer | React 19 single-page UI, responsive Tailwind CSS layouts, SVG line chart, client-side validation, accessibility compliance |
-| [Member 3 Name] | DevOps / Database Engineer | Supabase Session Pooler configuration, Render Docker containerization, Vercel deployment, GitHub Actions CI pipeline |
-| [Member 4 Name] | QA / Documentation Lead | Integration testing on H2, documentation authoring (DEPLOYMENT.md), review feedback tracking, error handling validation |
+| Prince Yadav | Full-Stack Developer | Backend REST API architecture, Spring Security JWT authentication, database entities & HikariCP pooling, test suite implementation |
+| Prateek Sinha | Frontend Developer | React 19 single-page UI, responsive Tailwind CSS layouts, SVG line chart, client-side validation, accessibility compliance |
+| Shreya Singh | DevOps / Database Engineer | Supabase Session Pooler configuration, Render Docker containerization, Vercel deployment, GitHub Actions CI pipeline |
+| Sarth Dwivedi | QA / Documentation Lead | Integration testing on H2, documentation authoring (DEPLOYMENT.md), review feedback tracking, error handling validation |
 
 ---
 
